@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Exchange Demo v2 (with Charts)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- TradingView Lightweight Charts CDN -->
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    
+    <style>
+        /* Custom Styles */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0B1120; /* Dark background */
+            color: #E0E0E0;
+        }
+
+        /* Webkit scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1E293B; /* slate-800 */
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155; /* slate-700 */
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569; /* slate-600 */
+        }
+
+        /* Ticker animation */
+        @keyframes ticker {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-100%); }
+        }
+        .ticker-wrap {
+            width: 100%;
+            overflow: hidden;
+            border-top: 1px solid #334155;
+            border-bottom: 1px solid #334155;
+        }
+        .ticker-move {
+            display: inline-block;
+            white-space: nowrap;
+            padding-right: 100%;
+            animation: ticker 40s linear infinite;
+        }
+        .ticker-item {
+            display: inline-block;
+            padding: 0 2rem;
+        }
+
+        /* Custom message box */
+        #message-box {
+            transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out;
+            transform: translateY(-20px);
+            opacity: 0;
+            pointer-events: none;
+        }
+        #message-box.show {
+            transform: translateY(0);
+            opacity: 1;
+            pointer-events: all;
+        }
+        
+        /* Active chart timeframe button */
+        .timeframe-btn.active {
+            background-color: #0e7490; /* cyan-700 */
+            color: white;
+        }
+        /* Active right panel tab */
+        .right-panel-tab.active {
+            border-bottom-color: #06b6d4; /* cyan-500 */
+            color: white;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-gray-200">
+
+    <!-- Custom Message Box (for alerts) -->
+    <div id="message-box" class="fixed top-5 right-5 z-50 p-4 rounded-lg shadow-lg max-w-sm">
+        <p id="message-text"></p>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-slate-900 border-b border-slate-700 p-4 sticky top-0 z-40">
+        <div class="container mx-auto flex items-center justify-between">
+            <!-- Logo -->
+            <div class="flex items-center space-x-2">
+                <svg class="h-8 w-8 text-cyan-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L6 12Zm0 0h12.75" />
+                </svg>
+                <span class="text-xl font-bold text-white">ExchangeDemo</span>
+            </div>
+
+            <!-- Main Navigation (Tabs) -->
+            <nav class="hidden md:flex items-center space-x-2">
+                <button data-tab="markets" class="nav-tab px-4 py-2 rounded-lg text-sm font-medium text-white bg-slate-700">Markets</button>
+                <button data-tab="trade" class="nav-tab px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:bg-slate-800">Trade</button>
+                <button data-tab="futures" class="nav-tab px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:bg-slate-800">Futures</button>
+                <button data-tab="margin" class="nav-tab px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:bg-slate-800">Margin</button>
+                <button data-tab="onchain" class="nav-tab px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:bg-slate-800">Onchain</button>
+                <button data-tab="stocks" class="nav-tab px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:bg-slate-800">Stocks</button>
+            </nav>
+
+            <!-- Right Icons -->
+            <div class="flex items-center space-x-4">
+                <button class="text-gray-400 hover:text-white">
+                    <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                    </svg>
+                </button>
+                <button id="cart-button" class="text-gray-400 hover:text-white relative">
+                    <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c.51 0 .962-.343 1.087-.835l1.383-5.532a1.125 1.125 0 0 0-1.087-1.417H5.416M7.5 14.25 6.375 5.106a2.25 2.25 0 0 0-2.14-1.84H2.25M7.5 14.25h-1.5" />
+                    </svg>
+                    <span id="cart-count" class="absolute -top-2 -right-2 bg-cyan-500 text-white text-xs font-bold rounded-full h-4 w-4 flex items-center justify-center">0</span>
+                </button>
+                <button class="text-gray-400 hover:text-white">
+                    <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+                    </svg>
+                </button>
+                <button class="h-8 w-8 rounded-full bg-slate-700 text-cyan-400 font-bold flex items-center justify-center text-sm">U</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Ticker Tape -->
+    <div class="ticker-wrap">
+        <div id="ticker-move" class="ticker-move">
+            <!-- Ticker items will be injected by JavaScript -->
+        </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="container mx-auto p-4">
+
+        <!-- Page: Markets (Default View) -->
+        <div id="page-markets" class="page-content">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                <!-- Left Panel: Markets List -->
+                <div class="lg:col-span-4 bg-slate-900 rounded-lg p-4 border border-slate-800">
+                    <input id="search-input" type="text" placeholder="Search coin..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 mb-4">
+                    
+                    <!-- Markets Table -->
+                    <div class="overflow-x-auto max-h-[70vh] relative">
+                        <table class="w-full min-w-[300px] text-left text-sm">
+                            <thead class="sticky top-0 bg-slate-900">
+                                <tr class="border-b border-slate-700 text-gray-400">
+                                    <th class="py-3 px-4">Coin</th>
+                                    <th class="py-3 px-4">Price</th>
+                                    <th class="py-3 px-4">Change</th>
+                                </tr>
+                            </thead>
+                            <tbody id="markets-table-body" class="divide-y divide-slate-800">
+                                <!-- Loading Skeleton -->
+                                <tr><td colspan="3" class="p-4 text-center text-gray-400">Loading Top 100 Coins...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Middle Panel: Chart -->
+                <div class="lg:col-span-5 flex flex-col gap-6">
+                    <!-- Chart Panel -->
+                    <div class="bg-slate-900 rounded-lg p-4 border border-slate-800">
+                        <!-- Coin Display -->
+                        <div class="flex items-center space-x-3 mb-4 p-3 bg-slate-800 rounded-lg">
+                            <img id="trade-coin-img" src="https://placehold.co/32x32/1E293B/9CA3AF?text=?" alt="coin" class="w-8 h-8 rounded-full">
+                            <div>
+                                <h3 id="trade-coin-name" class="font-bold text-white text-lg">Select a Coin</h3>
+                                <p id="trade-coin-symbol" class="text-sm text-gray-400">Click a coin from the list</p>
+                            </div>
+                            <div class="ml-auto text-right">
+                                <p id="trade-coin-price" class="font-semibold text-lg text-white">$0.00</p>
+                                <p id="trade-coin-change" class="text-sm text-gray-500">0.00%</p>
+                            </div>
+                        </div>
+
+                        <!-- Chart Container -->
+                        <div id="chart-container" class="w-full h-80 bg-slate-950 rounded-lg mb-4 relative">
+                            <div id="chart-loading" class="absolute inset-0 flex items-center justify-center text-gray-400">Loading Chart...</div>
+                        </div>
+                        
+                        <!-- Timeframe Buttons -->
+                        <div class="flex gap-2">
+                            <button data-days="1" class="timeframe-btn flex-1 bg-slate-800 text-gray-400 hover:bg-slate-700 text-xs px-3 py-1 rounded-md active">1D</button>
+                            <button data-days="7" class="timeframe-btn flex-1 bg-slate-800 text-gray-400 hover:bg-slate-700 text-xs px-3 py-1 rounded-md">7D</button>
+                            <button data-days="30" class="timeframe-btn flex-1 bg-slate-800 text-gray-400 hover:bg-slate-700 text-xs px-3 py-1 rounded-md">30D</button>
+                            <button data-days="90" class="timeframe-btn flex-1 bg-slate-800 text-gray-400 hover:bg-slate-700 text-xs px-3 py-1 rounded-md">90D</button>
+                            <button data-days="365" class="timeframe-btn flex-1 bg-slate-800 text-gray-400 hover:bg-slate-700 text-xs px-3 py-1 rounded-md">1Y</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Panel: Trade & Assets -->
+                <div class="lg:col-span-3 flex flex-col gap-6">
+                    <div class="bg-slate-900 rounded-lg border border-slate-800">
+                        <!-- Panel Tabs -->
+                        <div class="flex border-b border-slate-700">
+                            <button data-panel="trade" class="right-panel-tab flex-1 p-3 font-medium text-sm text-gray-300 border-b-2 border-transparent active">Spot</button>
+                            <button data-panel="assets" class="right-panel-tab flex-1 p-3 font-medium text-sm text-gray-400 border-b-2 border-transparent">Assets</button>
+                        </div>
+                        
+                        <!-- Panel Content: Spot Trade -->
+                        <div id="panel-trade" class="right-panel-content p-4">
+                            <!-- Buy/Sell Tabs -->
+                            <div class="flex mb-4">
+                                <button id="trade-type-buy" class="trade-type-btn w-1/2 py-2 font-semibold bg-green-600/20 text-green-400 rounded-l-lg border-2 border-green-500">Buy</button>
+                                <button id="trade-type-sell" class="trade-type-btn w-1/2 py-2 font-semibold bg-transparent text-gray-400 rounded-r-lg border border-slate-700 border-l-0">Sell</button>
+                            </div>
+
+                            <!-- Trade Form -->
+                            <form id="trade-form" class="space-y-4">
+                                <div>
+                                    <label class="text-xs text-gray-400 block mb-1">Price (USD)</label>
+                                    <input type="number" id="trade-price-input" placeholder="Market Price" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500" disabled>
+                                </div>
+                                <div>
+                                    <label class="text-xs text-gray-400 block mb-1">Amount</label>
+                                    <div class="relative">
+                                        <input type="number" id="trade-amount-input" placeholder="0.00" step="any" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                                        <span id="trade-amount-symbol" class="absolute right-4 top-2.5 text-gray-400 text-sm">---</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between text-xs text-gray-400">
+                                    <span>Total</span>
+                                    <span id="trade-total-usd" class="font-semibold text-white">$0.00</span>
+                                </div>
+                                <button type="submit" id="trade-submit-btn" class="w-full py-3 rounded-lg font-semibold text-white bg-green-600 hover:bg-green-700 transition duration-200">Buy</button>
+                            </form>
+                        </div>
+
+                        <!-- Panel Content: Assets/Cart -->
+                        <div id="panel-assets" class="right-panel-content p-4 hidden">
+                            <div id="cart-items-container" class="space-y-3 max-h-60 overflow-y-auto">
+                                <p id="empty-cart-msg" class="text-sm text-gray-400 text-center py-4">Your cart is empty.</p>
+                            </div>
+                            <div class="border-t border-slate-700 mt-4 pt-4">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-gray-400 font-medium">Total Value</span>
+                                    <span id="cart-total-value" class="text-white text-xl font-bold">$0.00</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Page: Trade (Placeholder) -->
+        <div id="page-trade" class="page-content hidden">
+            <div class="bg-slate-900 rounded-lg p-8 border border-slate-800 text-center">
+                <h2 class="text-2xl font-semibold text-white mb-4">Spot Trading</h2>
+                <p class="text-gray-400">The main trading interface is combined with the 'Markets' view for a better experience. You can select a coin from the list and trade it on the right panel.</p>
+            </div>
+        </div>
+
+        <!-- Page: Futures (NEW) -->
+        <div id="page-futures" class="page-content hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Futures Trade Panel -->
+                <div class="lg:col-span-1 bg-slate-900 rounded-lg p-6 border border-slate-800">
+                    <h2 class="text-2xl font-semibold text-white mb-4">Futures Trade</h2>
+                    
+                    <div class="mb-4 p-4 bg-slate-800 rounded-lg">
+                        <label class="text-sm text-gray-400">Demo Balance</label>
+                        <p id="futures-balance" class="text-2xl font-bold text-white">$10,000.00</p>
+                    </div>
+
+                    <form id="futures-form" class="space-y-4">
+                        <div>
+                            <label for="futures-coin" class="text-sm text-gray-400 block mb-1">Coin</label>
+                            <select id="futures-coin-select" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                                <!-- Coins will be populated by JS -->
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="futures-leverage" class="text-sm text-gray-400 block mb-1">Leverage: <span id="leverage-value" class="font-bold text-white">10x</span></label>
+                            <input type="range" id="futures-leverage-slider" min="1" max="100" value="10" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500">
+                        </div>
+
+                        <div>
+                            <label for="futures-amount" class="text-sm text-gray-400 block mb-1">Amount (USD)</label>
+                            <input type="number" id="futures-amount-input" placeholder="1000" step="10" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                        </div>
+
+                        <div class="flex gap-4">
+                            <button type="submit" data-type="long" class="futures-trade-btn w-full py-3 rounded-lg font-semibold text-white bg-green-600 hover:bg-green-700 transition duration-200">
+                                Long / Buy
+                            </button>
+                            <button type="submit" data-type="short" class="futures-trade-btn w-full py-3 rounded-lg font-semibold text-white bg-red-600 hover:bg-red-700 transition duration-200">
+                                Short / Sell
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Futures Positions -->
+                <div class="lg:col-span-2 bg-slate-900 rounded-lg p-6 border border-slate-800">
+                    <h2 class="text-2xl font-semibold text-white mb-4">Open Positions</h2>
+                    <div class="overflow-x-auto max-h-[60vh]">
+                        <table class="w-full min-w-[600px] text-left text-sm">
+                            <thead class="sticky top-0 bg-slate-900">
+                                <tr class="border-b border-slate-700 text-gray-400">
+                                    <th class="py-3 px-4">Coin</th>
+                                    <th class="py-3 px-4">Type</th>
+                                    <th class="py-3 px-4">Size (USD)</th>
+                                    <th class="py-3 px-4">Leverage</th>
+                                    <th class="py-3 px-4">Entry Price</th>
+                                    <th class="py-3 px-4">Current Price</th>
+                                    <th class="py-3 px-4">PNL (USD)</th>
+                                    <th class="py-3 px-4 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="futures-positions-body" class="divide-y divide-slate-800">
+                                <tr><td colspan="8" class="p-8 text-center text-gray-400">No open positions.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Other Pages (Placeholders) -->
+        <div id="page-margin" class="page-content hidden">...</div>
+        <div id="page-onchain" class="page-content hidden">...</div>
+        <div id="page-stocks" class="page-content hidden">...</div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- STATE MANAGEMENT ---
+            const AppState = {
+                coins: [], // Full list of 100 coins
+                filteredCoins: [], // Coins after search
+                selectedCoin: null, // Coin in the trade panel
+                cart: {}, // Spot assets
+                activeTab: 'markets', // Main page tab
+                activeRightPanelTab: 'trade', // Tab in the right panel
+                tradeType: 'buy', // 'buy' or 'sell'
+                chart: null, // TradingView Chart object
+                candlestickSeries: null,
+                futures: { // Futures demo state
+                    balance: 10000,
+                    positions: [], // { id, coin, type, size, leverage, entryPrice }
+                    nextPositionId: 1
+                }
+            };
+
+            // --- SELECTORS ---
+            const $ = (selector) => document.querySelector(selector);
+            const $$ = (selector) => document.querySelectorAll(selector);
+
+            const elements = {
+                tickerMove: $('#ticker-move'),
+                marketsTableBody: $('#markets-table-body'),
+                searchInput: $('#search-input'),
+                tradeCoinImg: $('#trade-coin-img'),
+                tradeCoinName: $('#trade-coin-name'),
+                tradeCoinSymbol: $('#trade-coin-symbol'),
+                tradeCoinPrice: $('#trade-coin-price'),
+                tradeCoinChange: $('#trade-coin-change'),
+                tradePriceInput: $('#trade-price-input'),
+                tradeAmountInput: $('#trade-amount-input'),
+                tradeAmountSymbol: $('#trade-amount-symbol'),
+                tradeTotalUsd: $('#trade-total-usd'),
+                tradeForm: $('#trade-form'),
+                tradeSubmitBtn: $('#trade-submit-btn'),
+                tradeTypeBuyBtn: $('#trade-type-buy'),
+                tradeTypeSellBtn: $('#trade-type-sell'),
+                navTabs: $$('.nav-tab'),
+                pages: $$('.page-content'),
+                rightPanelTabs: $$('.right-panel-tab'),
+                rightPanelContents: $$('.right-panel-content'),
+                cartItemsContainer: $('#cart-items-container'),
+                emptyCartMsg: $('#empty-cart-msg'),
+                cartTotalValue: $('#cart-total-value'),
+                cartCount: $('#cart-count'),
+                messageBox: $('#message-box'),
+                messageText: $('#message-text'),
+                // Chart
+                chartContainer: $('#chart-container'),
+                chartLoading: $('#chart-loading'),
+                timeframeButtons: $$('.timeframe-btn'),
+                // Futures
+                futuresBalance: $('#futures-balance'),
+                futuresCoinSelect: $('#futures-coin-select'),
+                leverageValue: $('#leverage-value'),
+                futuresLeverageSlider: $('#futures-leverage-slider'),
+                futuresAmountInput: $('#futures-amount-input'),
+                futuresForm: $('#futures-form'),
+                futuresTradeButtons: $$('.futures-trade-btn'),
+                futuresPositionsBody: $('#futures-positions-body'),
+            };
+
+            // --- API & DATA ---
+            const API_URL_MARKETS = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false';
+            const API_URL_OHLC = (id, days) => `https://api.coingecko.com/api/v3/coins/${id}/ohlc?vs_currency=usd&days=${days}`;
+
+            async function fetchTopCoins() {
+                try {
+                    const response = await fetch(API_URL_MARKETS);
+                    if (!response.ok) throw new Error('Failed to fetch data');
+                    const data = await response.json();
+                    
+                    AppState.coins = data;
+                    AppState.filteredCoins = data;
+                    
+                    // Set default selected coin
+                    if (!AppState.selectedCoin && data.length > 0) {
+                        selectCoin(data[0]);
+                    } else if (AppState.selectedCoin) {
+                        // Refresh selected coin data
+                        const refreshedCoin = data.find(c => c.id === AppState.selectedCoin.id);
+                        if(refreshedCoin) selectCoin(refreshedCoin, false);
+                    }
+                    
+                    populateFuturesCoinSelect();
+                    render();
+                    updateFuturesPositions(); // Update PNL
+                    
+                } catch (error) {
+                    console.error('Error fetching coins:', error);
+                    elements.marketsTableBody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-red-400">Error loading data.</td></tr>`;
+                }
+            }
+
+            // --- RENDER FUNCTIONS ---
+            function render() {
+                renderTicker();
+                renderMarketsList();
+                renderCart();
+            }
+
+            function renderTicker() {
+                const top10 = AppState.coins.slice(0, 10);
+                let html = '';
+                top10.forEach(coin => {
+                    const price = formatPrice(coin.current_price);
+                    const change = coin.price_change_percentage_24h;
+                    const changeColor = change >= 0 ? 'text-green-400' : 'text-red-400';
+                    html += `
+                        <div class="ticker-item">
+                            <span class="font-medium text-white">${coin.symbol.toUpperCase()}</span>
+                            <span class="ml-2">${price}</span>
+                            <span class="ml-2 ${changeColor}">${change.toFixed(2)}%</span>
+                        </div>
+                    `;
+                });
+                elements.tickerMove.innerHTML = html + html;
+            }
+
+            function renderMarketsList() {
+                if (AppState.filteredCoins.length === 0) {
+                    elements.marketsTableBody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-gray-400">No coins found.</td></tr>`;
+                    return;
+                }
+                
+                let html = '';
+                AppState.filteredCoins.forEach(coin => {
+                    const price = formatPrice(coin.current_price);
+                    const change = coin.price_change_percentage_24h;
+                    const changeColor = change >= 0 ? 'text-green-400' : 'text-red-400';
+                    
+                    html += `
+                        <tr data-coin-id="${coin.id}" class="hover:bg-slate-800 cursor-pointer">
+                            <td class="p-3 flex items-center space-x-2">
+                                <img src="${coin.image}" alt="${coin.name}" class="w-6 h-6 rounded-full">
+                                <div>
+                                    <p class="font-medium text-white text-xs">${coin.symbol.toUpperCase()}</p>
+                                    <p class="text-xs text-gray-400 truncate" style="max-width: 80px;">${coin.name}</p>
+                                </div>
+                            </td>
+                            <td class="p-3 font-medium text-white text-xs">${price}</td>
+                            <td class="p-3 font-medium ${changeColor} text-xs">${change.toFixed(2)}%</td>
+                        </tr>
+                    `;
+                });
+                elements.marketsTableBody.innerHTML = html;
+            }
+            
+            function renderTradePanel() {
+                if (!AppState.selectedCoin) return;
+                
+                const coin = AppState.selectedCoin;
+                const change = coin.price_change_percentage_24h;
+                const changeColor = change >= 0 ? 'text-green-400' : 'text-red-400';
+
+                elements.tradeCoinImg.src = coin.image;
+                elements.tradeCoinName.textContent = coin.name;
+                elements.tradeCoinSymbol.textContent = coin.symbol.toUpperCase();
+                elements.tradeCoinPrice.textContent = formatPrice(coin.current_price);
+                elements.tradeCoinChange.textContent = `${change.toFixed(2)}%`;
+                elements.tradeCoinChange.className = `text-sm ${changeColor}`;
+                
+                elements.tradePriceInput.value = coin.current_price.toFixed(coin.current_price > 1 ? 2 : 6);
+                elements.tradeAmountSymbol.textContent = coin.symbol.toUpperCase();
+                
+                updateTradeTotal();
+                setTradeType(AppState.tradeType); // Refresh button text
+            }
+            
+            function renderCart() {
+                const cartIds = Object.keys(AppState.cart);
+                
+                if (cartIds.length === 0) {
+                    elements.cartItemsContainer.innerHTML = '';
+                    elements.emptyCartMsg.classList.remove('hidden');
+                    elements.cartTotalValue.textContent = '$0.00';
+                    elements.cartCount.textContent = '0';
+                    return;
+                }
+                
+                elements.emptyCartMsg.classList.add('hidden');
+                let html = '';
+                let totalValue = 0;
+                
+                cartIds.forEach(id => {
+                    const item = AppState.cart[id];
+                    const currentPrice = AppState.coins.find(c => c.id === id)?.current_price || item.coin.current_price;
+                    const value = item.quantity * currentPrice;
+                    totalValue += value;
+                    
+                    html += `
+                        <div class="flex items-center justify-between p-2 rounded-lg bg-slate-800">
+                            <div class="flex items-center space-x-2">
+                                <img src="${item.coin.image}" alt="${item.coin.name}" class="w-6 h-6 rounded-full">
+                                <div>
+                                    <p class="text-sm font-medium text-white">${item.coin.symbol.toUpperCase()}</p>
+                                    <p class="text-xs text-gray-400">${item.quantity.toFixed(4)}</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-sm font-medium text-white">${formatPrice(value)}</p>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                elements.cartItemsContainer.innerHTML = html;
+                elements.cartTotalValue.textContent = formatPrice(totalValue);
+                elements.cartCount.textContent = cartIds.length;
+            }
+            
+            function renderFuturesPanel() {
+                elements.futuresBalance.textContent = formatPrice(AppState.futures.balance);
+                renderFuturesPositions();
+            }
+
+            function renderFuturesPositions() {
+                if (AppState.futures.positions.length === 0) {
+                    elements.futuresPositionsBody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-gray-400">No open positions.</td></tr>`;
+                    return;
+                }
+
+                let html = '';
+                AppState.futures.positions.forEach(pos => {
+                    const coin = AppState.coins.find(c => c.id === pos.coin.id);
+                    const currentPrice = coin ? coin.current_price : pos.entryPrice;
+                    const pnl = (currentPrice - pos.entryPrice) * (pos.size / pos.entryPrice) * (pos.type === 'long' ? 1 : -1) * pos.leverage;
+                    
+                    const typeClass = pos.type === 'long' ? 'text-green-400' : 'text-red-400';
+                    const pnlClass = pnl >= 0 ? 'text-green-400' : 'text-red-400';
+
+                    html += `
+                        <tr class="hover:bg-slate-800">
+                            <td class="py-3 px-4 flex items-center space-x-2">
+                                <img src="${pos.coin.image}" class="w-5 h-5 rounded-full">
+                                <span class="font-medium text-white">${pos.coin.symbol.toUpperCase()}</span>
+                            </td>
+                            <td class="py-3 px-4 font-medium ${typeClass}">${pos.type.toUpperCase()}</td>
+                            <td class="py-3 px-4 text-white">${formatPrice(pos.size)}</td>
+                            <td class="py-3 px-4 text-white">${pos.leverage}x</td>
+                            <td class="py-3 px-4 text-gray-300">${formatPrice(pos.entryPrice)}</td>
+                            <td class="py-3 px-4 text-white">${formatPrice(currentPrice)}</td>
+                            <td class="py-3 px-4 font-medium ${pnlClass}">${formatPrice(pnl)}</td>
+                            <td class="py-3 px-4 text-right">
+                                <button data-close-pos-id="${pos.id}" class="close-position-btn bg-yellow-600 hover:bg-yellow-700 text-white text-xs font-semibold px-3 py-1 rounded-md">Close</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                elements.futuresPositionsBody.innerHTML = html;
+            }
+
+            // --- CHART FUNCTIONS ---
+            function initChart() {
+                if (AppState.chart) {
+                    AppState.chart.remove();
+                    AppState.chart = null;
+                }
+
+                const chartOptions = {
+                    layout: {
+                        background: { type: 'solid', color: '#0B1120' }, // slate-950
+                        textColor: '#D1D5DB', // gray-300
+                    },
+                    grid: {
+                        vertLines: { color: '#1E293B' }, // slate-800
+                        horzLines: { color: '#1E293B' }, // slate-800
+                    },
+                    timeScale: {
+                        timeVisible: true,
+                        secondsVisible: false,
+                        borderColor: '#334155', // slate-700
+                    },
+                    rightPriceScale: {
+                        borderColor: '#334155', // slate-700
+                    },
+                };
+                
+                AppState.chart = LightweightCharts.createChart(elements.chartContainer, chartOptions);
+                AppState.candlestickSeries = AppState.chart.addCandlestickSeries({
+                    upColor: '#10B981', // green-500
+                    downColor: '#EF4444', // red-500
+                    borderDownColor: '#EF4444',
+                    borderUpColor: '#10B981',
+                    wickDownColor: '#EF4444',
+                    wickUpColor: '#10B981',
+                });
+                
+                // Handle resize
+                new ResizeObserver(resizeChart).observe(elements.chartContainer);
+            }
+            
+            function resizeChart() {
+                if (AppState.chart && elements.chartContainer.clientWidth > 0) {
+                    AppState.chart.resize(elements.chartContainer.clientWidth, elements.chartContainer.clientHeight);
+                }
+            }
+
+            async function updateChart(coinId, days) {
+                if (!AppState.chart || !AppState.candlestickSeries) {
+                    initChart();
+                }
+                
+                elements.chartLoading.style.display = 'flex';
+
+                try {
+                    const response = await fetch(API_URL_OHLC(coinId, days));
+                    const data = await response.json();
+                    
+                    const chartData = data.map(d => ({
+                        time: d[0] / 1000, // Convert ms to seconds
+                        open: d[1],
+                        high: d[2],
+                        low: d[3],
+                        close: d[4],
+                    }));
+                    
+                    AppState.candlestickSeries.setData(chartData);
+                    AppState.chart.timeScale().fitContent();
+                    
+                } catch (error) {
+                    console.error('Error fetching chart data:', error);
+                    AppState.candlestickSeries.setData([]);
+                } finally {
+                    elements.chartLoading.style.display = 'none';
+                }
+            }
+
+            // --- EVENT HANDLERS ---
+            
+            // Search
+            elements.searchInput.addEventListener('input', (e) => {
+                const searchTerm = e.target.value.toLowerCase();
+                AppState.filteredCoins = AppState.coins.filter(coin => 
+                    coin.name.toLowerCase().includes(searchTerm) || 
+                    coin.symbol.toLowerCase().includes(searchTerm)
+                );
+                renderMarketsList();
+            });
+
+            // Select Coin from List
+            elements.marketsTableBody.addEventListener('click', (e) => {
+                const row = e.target.closest('tr');
+                if (!row) return;
+
+                const coinId = row.dataset.coinId;
+                const coin = AppState.coins.find(c => c.id === coinId);
+                
+                if (coin) selectCoin(coin);
+            });
+            
+            // Chart Timeframe
+            elements.timeframeButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const days = btn.dataset.days;
+                    if (AppState.selectedCoin) {
+                        updateChart(AppState.selectedCoin.id, days);
+                        // Update active class
+                        elements.timeframeButtons.forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                    }
+                });
+            });
+
+            // Right Panel Tabs
+            elements.rightPanelTabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    const panel = tab.dataset.panel;
+                    elements.rightPanelTabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    
+                    elements.rightPanelContents.forEach(c => {
+                        if (c.id === `panel-${panel}`) {
+                            c.classList.remove('hidden');
+                        } else {
+                            c.classList.add('hidden');
+                        }
+                    });
+                });
+            });
+
+            // Trade Form Inputs
+            elements.tradeAmountInput.addEventListener('input', updateTradeTotal);
+            
+            // Trade Type (Buy/Sell)
+            elements.tradeTypeBuyBtn.addEventListener('click', () => setTradeType('buy'));
+            elements.tradeTypeSellBtn.addEventListener('click', () => setTradeType('sell'));
+
+            // Trade Form Submit
+            elements.tradeForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                handleTrade();
+            });
+            
+            // Tab Navigation
+            elements.navTabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    navigateToTab(tab.dataset.tab);
+                });
+            });
+            
+            // --- FUTURES EVENT HANDLERS ---
+            elements.futuresLeverageSlider.addEventListener('input', (e) => {
+                elements.leverageValue.textContent = `${e.target.value}x`;
+            });
+            
+            elements.futuresForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const type = e.submitter.dataset.type; // 'long' or 'short'
+                handleFuturesTrade(type);
+            });
+
+            elements.futuresPositionsBody.addEventListener('click', (e) => {
+                if (e.target.classList.contains('close-position-btn')) {
+                    const posId = parseInt(e.target.dataset.closePosId);
+                    handleClosePosition(posId);
+                }
+            });
+
+            // --- LOGIC FUNCTIONS ---
+            
+            function selectCoin(coin, resetAmount = true) {
+                AppState.selectedCoin = coin;
+                renderTradePanel();
+                if (resetAmount) {
+                    elements.tradeAmountInput.value = '';
+                    updateTradeTotal();
+                }
+                
+                // Update chart
+                const activeTimeframe = $('.timeframe-btn.active')?.dataset.days || '1';
+                updateChart(coin.id, activeTimeframe);
+            }
+            
+            function updateTradeTotal() {
+                const price = parseFloat(elements.tradePriceInput.value) || 0;
+                const amount = parseFloat(elements.tradeAmountInput.value) || 0;
+                const total = price * amount;
+                elements.tradeTotalUsd.textContent = formatPrice(total);
+            }
+            
+            function setTradeType(type) {
+                AppState.tradeType = type;
+                if (type === 'buy') {
+                    elements.tradeTypeBuyBtn.className = 'trade-type-btn w-1/2 py-2 font-semibold bg-green-600/20 text-green-400 rounded-l-lg border-2 border-green-500';
+                    elements.tradeTypeSellBtn.className = 'trade-type-btn w-1/2 py-2 font-semibold bg-transparent text-gray-400 rounded-r-lg border border-slate-700 border-l-0';
+                    elements.tradeSubmitBtn.className = 'w-full py-3 rounded-lg font-semibold text-white bg-green-600 hover:bg-green-700 transition duration-200';
+                    if (AppState.selectedCoin) {
+                        elements.tradeSubmitBtn.textContent = `Buy ${AppState.selectedCoin.symbol.toUpperCase()}`;
+                    }
+                } else {
+                    elements.tradeTypeBuyBtn.className = 'trade-type-btn w-1/2 py-2 font-semibold bg-transparent text-gray-400 rounded-l-lg border border-slate-700 border-r-0';
+                    elements.tradeTypeSellBtn.className = 'trade-type-btn w-1/2 py-2 font-semibold bg-red-600/20 text-red-400 rounded-r-lg border-2 border-red-500';
+                    elements.tradeSubmitBtn.className = 'w-full py-3 rounded-lg font-semibold text-white bg-red-600 hover:bg-red-700 transition duration-200';
+                    if (AppState.selectedCoin) {
+                        elements.tradeSubmitBtn.textContent = `Sell ${AppState.selectedCoin.symbol.toUpperCase()}`;
+                    }
+                }
+            }
+
+            function handleTrade() {
+                const amount = parseFloat(elements.tradeAmountInput.value);
+                if (isNaN(amount) || amount <= 0) {
+                    showMessage('Please enter a valid amount.', 'error');
+                    return;
+                }
+                
+                const coin = AppState.selectedCoin;
+                if (!coin) {
+                    showMessage('Please select a coin to trade.', 'error');
+                    return;
+                }
+                
+                const cartItem = AppState.cart[coin.id];
+
+                if (AppState.tradeType === 'buy') {
+                    if (cartItem) {
+                        cartItem.quantity += amount;
+                    } else {
+                        AppState.cart[coin.id] = { coin: coin, quantity: amount };
+                    }
+                    showMessage(`Successfully bought ${amount} ${coin.symbol.toUpperCase()}`, 'success');
+                    
+                } else { // Sell
+                    if (!cartItem || cartItem.quantity < amount) {
+                        showMessage('Not enough assets to sell.', 'error');
+                        return;
+                    }
+                    
+                    cartItem.quantity -= amount;
+                    if (cartItem.quantity < 0.00001) {
+                        delete AppState.cart[coin.id];
+                    }
+                    showMessage(`Successfully sold ${amount} ${coin.symbol.toUpperCase()}`, 'success');
+                }
+                
+                elements.tradeAmountInput.value = '';
+                updateTradeTotal();
+                saveCartToLocalStorage();
+                renderCart();
+            }
+
+            function navigateToTab(tabId) {
+                AppState.activeTab = tabId;
+                
+                elements.navTabs.forEach(tab => {
+                    tab.className = 'nav-tab px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:bg-slate-800';
+                });
+                $(`.nav-tab[data-tab="${tabId}"]`).className = 'nav-tab px-4 py-2 rounded-lg text-sm font-medium text-white bg-slate-700';
+
+                elements.pages.forEach(page => page.classList.add('hidden'));
+                $(`#page-${tabId}`).classList.remove('hidden');
+
+                // Special case: 'trade' tab just highlights 'markets' page
+                if (tabId === 'trade') {
+                    $(`#page-markets`).classList.remove('hidden');
+                    $(`#page-trade`).classList.add('hidden');
+                }
+            }
+            
+            function populateFuturesCoinSelect() {
+                let html = '';
+                AppState.coins.forEach(coin => {
+                    html += `<option value="${coin.id}">${coin.name} (${coin.symbol.toUpperCase()})</option>`;
+                });
+                elements.futuresCoinSelect.innerHTML = html;
+            }
+
+            function handleFuturesTrade(type) {
+                const coinId = elements.futuresCoinSelect.value;
+                const coin = AppState.coins.find(c => c.id === coinId);
+                const leverage = parseInt(elements.futuresLeverageSlider.value);
+                const size = parseFloat(elements.futuresAmountInput.value);
+
+                if (!coin || isNaN(size) || size <= 0) {
+                    showMessage('Please enter a valid amount and select a coin.', 'error');
+                    return;
+                }
+                
+                const marginRequired = size / leverage;
+                
+                if (AppState.futures.balance < marginRequired) {
+                    showMessage('Not enough demo balance for this position.', 'error');
+                    return;
+                }
+
+                AppState.futures.balance -= marginRequired;
+                const newPosition = {
+                    id: AppState.futures.nextPositionId++,
+                    coin: coin,
+                    type: type, // 'long' or 'short'
+                    size: size,
+                    leverage: leverage,
+                    entryPrice: coin.current_price,
+                    margin: marginRequired
+                };
+                
+                AppState.futures.positions.push(newPosition);
+                
+                showMessage(`Opened ${leverage}x ${type.toUpperCase()} position on ${coin.symbol.toUpperCase()} worth ${formatPrice(size)}.`, 'success');
+                renderFuturesPanel();
+                saveFuturesToLocalStorage();
+            }
+            
+            function handleClosePosition(posId) {
+                const posIndex = AppState.futures.positions.findIndex(p => p.id === posId);
+                if (posIndex === -1) return;
+
+                const pos = AppState.futures.positions[posIndex];
+                const coin = AppState.coins.find(c => c.id === pos.coin.id);
+                const currentPrice = coin ? coin.current_price : pos.entryPrice;
+
+                const pnl = (currentPrice - pos.entryPrice) * (pos.size / pos.entryPrice) * (pos.type === 'long' ? 1 : -1) * pos.leverage;
+
+                const marginToReturn = pos.margin + pnl;
+                AppState.futures.balance += marginToReturn;
+
+                AppState.futures.positions.splice(posIndex, 1);
+                
+                showMessage(`Closed position. PNL: ${formatPrice(pnl)}`, pnl >= 0 ? 'success' : 'error');
+                renderFuturesPanel();
+                saveFuturesToLocalStorage();
+            }
+
+            function updateFuturesPositions() {
+                // Just re-render to update current price and PNL
+                if (AppState.activeTab === 'futures') {
+                    renderFuturesPositions();
+                }
+            }
+
+            // --- LOCAL STORAGE ---
+            function saveCartToLocalStorage() {
+                localStorage.setItem('cryptoCart', JSON.stringify(AppState.cart));
+            }
+            
+            function loadCartFromLocalStorage() {
+                const savedCart = localStorage.getItem('cryptoCart');
+                if (savedCart) {
+                    AppState.cart = JSON.parse(savedCart);
+                }
+            }
+            
+            function saveFuturesToLocalStorage() {
+                localStorage.setItem('cryptoFutures', JSON.stringify(AppState.futures));
+            }
+
+            function loadFuturesFromLocalStorage() {
+                const savedFutures = localStorage.getItem('cryptoFutures');
+                if (savedFutures) {
+                    AppState.futures = JSON.parse(savedFutures);
+                }
+            }
+
+            // --- UTILITY FUNCTIONS ---
+            function formatPrice(price) {
+                return new Intl.NumberFormat('en-US', {
+                    style: 'currency',
+                    currency: 'USD',
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: price > 1 ? 2 : 6,
+                }).format(price);
+            }
+            
+            function showMessage(message, type = 'success') {
+                elements.messageText.textContent = message;
+                elements.messageBox.className = `fixed top-5 right-5 z-50 p-4 rounded-lg shadow-lg max-w-sm text-white show ${type === 'success' ? 'bg-green-600' : 'bg-red-600'}`;
+                
+                setTimeout(() => {
+                    elements.messageBox.classList.remove('show');
+                }, 3000);
+            }
+
+            // --- INITIALIZATION ---
+            function init() {
+                loadCartFromLocalStorage();
+                loadFuturesFromLocalStorage();
+                initChart();
+                fetchTopCoins();
+                setInterval(fetchTopCoins, 30000); // Auto-refresh data every 30 seconds
+                navigateToTab('markets'); // Set default view
+                renderFuturesPanel(); // Load initial futures balance
+            }
+
+            init();
+        });
+    </script>
+
+</body>
+</html>
+
